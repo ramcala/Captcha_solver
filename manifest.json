@@ -1,0 +1,66 @@
+{
+  "manifest_version": 3,
+  "name": "Universal Image-OCR & Input Detector",
+  "version": "2.4.0",
+  "description": "Detects all images on the page, runs OCR through an open Gemini or Qwen tab, and lists every input field with its ID.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "tabs",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "action": {
+    "default_title": "Open Image OCR & Input Detector in the side panel"
+  },
+  "side_panel": {
+    "default_path": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "exclude_matches": [
+        "https://gemini.google.com/*",
+        "https://chat.qwen.ai/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://gemini.google.com/*",
+        "https://chat.qwen.ai/*"
+      ],
+      "js": [
+        "chat_ocr.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "CHANGELOG.md"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "minimum_chrome_version": "116"
+}

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Image OCR &amp; Input Detector</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 0; background: #f5f5f5; min-width: 0; }
+    /* Shown in Chrome's side panel: fill its width and let the page scroll. */
+
+    .header { background: #1a73e8; color: #fff; padding: 12px 16px; display: flex; align-items: center; gap: 10px; }
+    .header h1 { margin: 0; font-size: 15px; font-weight: 600; flex: 1; }
+    .header button { background: rgba(255,255,255,0.2); border: none; color: #fff; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+    .header button:hover { background: rgba(255,255,255,0.35); }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px; background: #fff; border-bottom: 1px solid #e0e0e0; }
+    .toolbar button { padding: 7px 10px; font-size: 12px; cursor: pointer; border: 1px solid #dadce0; background: #fff; border-radius: 6px; font-weight: 500; transition: background 0.15s; }
+    .toolbar button:hover:not(:disabled) { background: #e8f0fe; }
+    .toolbar button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .toolbar button.primary { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+    .toolbar button.primary:hover:not(:disabled) { background: #1557b0; }
+    .toolbar button.gemini { background: #7b4fe0; color: #fff; border-color: #7b4fe0; }
+    .toolbar button.gemini:hover:not(:disabled) { background: #6439c7; }
+    .toolbar button.qwen { background: #e0592a; color: #fff; border-color: #e0592a; }
+    .toolbar button.qwen:hover:not(:disabled) { background: #c44a1f; }
+    .toolbar .double-check { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #3c4043; cursor: pointer; flex-basis: 100%; }
+    #status { font-size: 12px; color: #5f6368; padding: 6px 16px 2px; display: block; }
+
+    .section { padding: 8px 16px; }
+    .section-title { font-size: 13px; font-weight: 600; color: #202124; margin: 8px 0 6px; display: flex; align-items: center; gap: 6px; }
+    .badge { background: #e8eaed; color: #3c4043; border-radius: 10px; padding: 1px 8px; font-size: 11px; font-weight: 500; }
+
+    .results-container { padding: 0 16px 12px; }
+
+    .result-card { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 10px; margin-bottom: 8px; display: flex; gap: 10px; align-items: flex-start; }
+    .result-card img { width: 64px; height: 64px; object-fit: contain; border: 1px solid #e0e0e0; border-radius: 4px; background: #fff; flex-shrink: 0; }
+    .result-info { flex: 1; min-width: 0; }
+    .result-src { font-size: 11px; color: #80868b; word-break: break-all; margin-bottom: 4px; max-height: 28px; overflow: hidden; }
+    .result-text { font-size: 12px; color: #202124; margin-top: 2px; }
+    .result-text .label { font-weight: 600; color: #1a73e8; }
+    .result-text .label.gemini-label { color: #7b4fe0; }
+    .result-text .label.qwen-label { color: #e0592a; }
+    .agree { font-size: 10px; font-weight: 600; border-radius: 8px; padding: 0 6px; margin-left: 4px; }
+    .agree.match { background: #e6f4ea; color: #137333; }
+    .agree.majority { background: #fef7e0; color: #b06000; }
+    .agree.differ { background: #fce8e6; color: #c5221f; }
+    .reads { margin: 2px 0 0 12px; font-size: 11px; color: #5f6368; }
+    .reads .value { font-size: 11px; }
+    .result-text .value { background: #f1f3f4; padding: 2px 6px; border-radius: 3px; display: inline-block; margin-top: 2px; word-break: break-all; }
+    .no-text { color: #9aa0a6; font-style: italic; }
+    .error-text { color: #d93025; }
+
+    .card-actions { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; }
+    .engine-btn { font-size: 11px; padding: 3px 8px; border-radius: 4px; border: 1px solid #1a73e8; background: #fff; color: #1a73e8; cursor: pointer; font-weight: 500; }
+    .engine-btn:hover:not(:disabled) { background: #e8f0fe; }
+    .engine-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .engine-btn.gemini-btn { border-color: #7b4fe0; color: #7b4fe0; }
+    .engine-btn.gemini-btn:hover:not(:disabled) { background: #f1ebfd; }
+    .engine-btn.qwen-btn { border-color: #e0592a; color: #e0592a; }
+    .engine-btn.qwen-btn:hover:not(:disabled) { background: #fdeee8; }
+
+    .input-card { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; font-size: 12px; }
+    .input-card .field { color: #5f6368; }
+    .input-card .field b { color: #202124; }
+
+    #changelog-panel { display: none; padding: 10px 16px 16px; }
+    #changelog-panel.visible { display: block; }
+    #changelog-content { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px 14px; max-height: 75vh; overflow-y: auto; font-size: 12px; color: #202124; line-height: 1.45; }
+    #changelog-content h2 { margin: 0 0 10px; font-size: 15px; color: #202124; border-bottom: 1px solid #e8eaed; padding-bottom: 6px; }
+    #changelog-content h3 { margin: 14px 0 6px; font-size: 13px; color: #1a73e8; display: flex; align-items: center; gap: 6px; }
+    #changelog-content h3:first-of-type { margin-top: 4px; }
+    #changelog-content .cl-date { font-size: 11px; font-weight: 400; color: #5f6368; }
+    #changelog-content ul { margin: 4px 0 8px; padding-left: 18px; }
+    #changelog-content li { margin-bottom: 4px; }
+    #changelog-content li ul { margin-top: 3px; margin-bottom: 2px; }
+    #changelog-content code { background: #f1f3f4; padding: 1px 5px; border-radius: 3px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #c5221f; }
+    #changelog-content p { margin: 4px 0; }
+
+    .flow { background: #fff; border-bottom: 1px solid #e0e0e0; padding: 10px 16px 12px; }
+    .flow h2 { margin: 0 0 4px; font-size: 13px; color: #202124; }
+    .flow .steps { margin: 0 0 8px; padding-left: 18px; font-size: 11px; color: #5f6368; }
+    .flow .row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; }
+    .flow .row label { width: 52px; flex-shrink: 0; font-weight: 600; color: #3c4043; }
+    .flow select { flex: 1; min-width: 0; font-size: 12px; padding: 4px; border: 1px solid #dadce0; border-radius: 4px; background: #fff; }
+    .flow .hint { font-size: 11px; color: #5f6368; }
+    .flow .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; margin: 0 0 8px; max-height: 220px; overflow-y: auto; }
+    .flow .thumb { position: relative; padding: 2px; border: 2px solid #e0e0e0; border-radius: 6px; background: #fff; cursor: pointer; height: 64px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .flow .thumb:hover:not(.disabled) { border-color: #8ab4f8; }
+    .flow .thumb.selected { border-color: #188038; box-shadow: 0 0 0 2px #ceead6; }
+    .flow .thumb.disabled { cursor: not-allowed; opacity: 0.45; }
+    .flow .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .flow .thumb .num { position: absolute; top: 1px; left: 3px; font-size: 10px; color: #5f6368; background: rgba(255,255,255,0.85); border-radius: 3px; padding: 0 3px; }
+    .flow .thumb .nopic { font-size: 10px; color: #80868b; text-align: center; word-break: break-all; padding: 2px; }
+    .flow button { padding: 7px 12px; font-size: 12px; cursor: pointer; border: none; background: #188038; color: #fff; border-radius: 6px; font-weight: 600; }
+    .flow button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .flow .auto { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: #3c4043; cursor: pointer; }
+    .flow .note { font-size: 11px; color: #80868b; margin-top: 4px; }
+
+    .empty-state { text-align: center; padding: 24px 16px; color: #80868b; font-size: 13px; }
+    .empty-state .icon { font-size: 32px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>🔎 Image OCR &amp; Input Detector</h1>
+    <button id="changelogBtn">📋 Changelog</button>
+  </div>
+
+  <div class="flow" id="flow">
+    <h2>▶ Flow: image → OCR → input</h2>
+    <ol class="steps">
+      <li>Detect the chosen image on the page and read its text with OCR.</li>
+      <li>Detect the chosen input on the page and put the OCR answer into it.</li>
+    </ol>
+    <div class="row"><label>Image</label><span id="flowImageHint" class="hint">Click an image below.</span><select id="flowImage" hidden></select></div>
+    <div id="flowImageGrid" class="thumbs"></div>
+    <div class="row"><label for="flowEngine">OCR</label><select id="flowEngine"><option value="gemini">✨ Gemini</option><option value="qwen">🟠 Qwen</option></select></div>
+    <div class="row"><label for="flowInput">Input</label><select id="flowInput"></select></div>
+    <button id="flowRunBtn" disabled>▶ Run flow</button>
+    <label class="auto"><input type="checkbox" id="flowAuto" disabled> Run automatically when this page loads (only if the input is empty)</label>
+    <div class="note">Your choice is remembered for this page. CAPTCHA images and inputs are never used.</div>
+  </div>
+
+  <div class="toolbar">
+    <button id="scanBtn" class="primary">🔄 Scan Tab</button>
+    <button id="geminiAllBtn" class="gemini" disabled>✨ Gemini All</button>
+    <button id="qwenAllBtn" class="qwen" disabled>🟠 Qwen All</button>
+    <label class="double-check" title="Each image is read twice, each time in a new chat. If the two reads differ, a third read breaks the tie.">
+      <input type="checkbox" id="doubleCheckBox"> 🔁 Read twice &amp; compare (slower, more reliable)
+    </label>
+  </div>
+  <span id="status"></span>
+
+  <div id="results-panel">
+    <div id="empty-state" class="empty-state">
+      <div class="icon">📷</div>
+      Click <b>Scan Tab</b> to detect images and inputs, then choose an OCR engine.
+    </div>
+
+    <div id="images-section" class="section" style="display:none;">
+      <div class="section-title">📷 Images <span id="img-count" class="badge">0</span></div>
+    </div>
+    <div id="images-results" class="results-container"></div>
+
+    <div id="inputs-section" class="section" style="display:none;">
+      <div class="section-title">📝 Input Fields <span id="input-count" class="badge">0</span></div>
+    </div>
+    <div id="inputs-results" class="results-container"></div>
+  </div>
+
+  <div id="changelog-panel">
+    <div id="changelog-content">Loading...</div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
