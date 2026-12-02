@@ -2,17 +2,13 @@
 
 A Chrome extension (Manifest V3, Chrome 116+) that scans the current page for images and input fields, reads the text in any image using **Gemini** or **Qwen** through a browser tab where you are already logged in, and can type the answer into an input of your choice. No API keys, no backend server and no local OCR engine are needed.
 
-Current version: **2.4.3** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.4.5** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Demo
 
 ![Universal Image-OCR & Input Detector Demo](docs/demo.gif)
 
-<video src="docs/demo.mp4" controls width="100%">
-  Your viewer does not support inline video playback. <a href="docs/demo.mp4">Watch or download demo.mp4</a>.
-</video>
-
-[▶ Full walkthrough video (docs/demo.mp4)](docs/demo.mp4)
+https://github.com/user-attachments/assets/60924d01-94a9-4dc8-8249-76c0ed165234
 
 ## Features
 

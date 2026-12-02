@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.5 – 2026-12-02
+- Replaced the 15 s highlight clip in `docs/demo.gif` with a full-walkthrough animated GIF (`800×466`, ~54 s at 2× speed, 3.2 MB) covering all 6 steps.
+
+## 2.4.4 – 2026-12-02
+- Replaced the relative `docs/demo.mp4` link in `README.md` with the GitHub `user-attachments` URL so the full demo video renders an inline playable player directly on GitHub.
+
 ## 2.4.3 – 2026-12-02
 - Embedded `docs/demo.gif` and `docs/demo.mp4` directly in the `## Demo` section of `README.md`.
 
