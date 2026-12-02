@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.4.2 – 2026-12-02
+- Removed the demo video generation/embedding section from `README.md` and updated the README version reference.
+
 ## 2.4.1 – 2026-12-02
 - Added `demo.html`, a self-contained demo page featuring 6 tilted/angled sample images (`-12°`, `+9°`, `-7°`, `+15°`, `-18°`, `+5°`) rendered as PNGs alongside matching `<input>` / `<textarea>` fields, plus **↻ Generate New Codes** and **Clear All Inputs** controls for testing and video recording.
 
