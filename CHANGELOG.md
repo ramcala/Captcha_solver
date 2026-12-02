@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.4.3 – 2026-12-02
+- Embedded `docs/demo.gif` and `docs/demo.mp4` directly in the `## Demo` section of `README.md`.
+
 ## 2.4.2 – 2026-12-02
 - Removed the demo video generation/embedding section from `README.md` and updated the README version reference.
 
