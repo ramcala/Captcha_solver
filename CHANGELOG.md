@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.4.1 – 2026-12-02
+- Added `demo.html`, a self-contained demo page featuring 6 tilted/angled sample images (`-12°`, `+9°`, `-7°`, `+15°`, `-18°`, `+5°`) rendered as PNGs alongside matching `<input>` / `<textarea>` fields, plus **↻ Generate New Codes** and **Clear All Inputs** controls for testing and video recording.
+
 ## 2.4.0 – 2026-12-02
 - **Automatic flow refills a cleared input.** With **Run automatically when this page loads** on, the extension now keeps watching the chosen input after the page loads. If the input is cleared (by you, or by the page after you click or select something) and stays empty for 1 second, the flow runs again: it takes the newest copy of the image, reads it and fills the input.
   - It re-runs at most once every 5 seconds and at most 5 times per page load, so it can never loop. A reload starts the count again.

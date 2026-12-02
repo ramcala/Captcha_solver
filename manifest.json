@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Universal Image-OCR & Input Detector",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "Detects all images on the page, runs OCR through an open Gemini or Qwen tab, and lists every input field with its ID.",
   "permissions": [
     "activeTab",
