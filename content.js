@@ -143,9 +143,9 @@ function looksLikeCaptcha(el) {
     const attrs = ['id', 'name', 'class', 'alt', 'title', 'placeholder', 'aria-label', 'src', 'data-sitekey'];
     for (const a of attrs) {
       const v = node.getAttribute(a);
-      if (v && CAPTCHA_RE.test(v)) return true;
+      // if (v && CAPTCHA_RE.test(v)) return true;
     }
-    if (depth === 0 && node.hasAttribute('data-sitekey')) return true;
+    // if (depth === 0 && node.hasAttribute('data-sitekey')) return true;
     node = node.parentElement;
   }
   return false;

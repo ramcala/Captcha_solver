@@ -689,10 +689,10 @@ function fillInputInPage(target, value, onlyIfEmpty) {
   if (!el) return { ok: false, error: `Input not found: ${label}. Scan the tab again and pick the input again.` };
   let node = el;
   for (let d = 0; node && node.nodeType === 1 && d < 5; d++, node = node.parentElement) {
-    if (d === 0 && node.hasAttribute('data-sitekey')) return { ok: false, error: 'That input looks like a CAPTCHA field; skipped.' };
+    // if (d === 0 && node.hasAttribute('data-sitekey')) return { ok: false, error: 'That input looks like a CAPTCHA field; skipped.' };
     for (const a of ['id', 'name', 'class', 'alt', 'title', 'placeholder', 'aria-label', 'src', 'data-sitekey']) {
       const v = node.getAttribute(a);
-      if (v && CAPTCHA_RE.test(v)) return { ok: false, error: 'That input looks like a CAPTCHA field; skipped.' };
+      // if (v && CAPTCHA_RE.test(v)) return { ok: false, error: 'That input looks like a CAPTCHA field; skipped.' };
     }
   }
   if (el.disabled || el.readOnly) return { ok: false, error: 'That input is disabled or read-only.' };
