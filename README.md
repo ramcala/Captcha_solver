@@ -1,4 +1,4 @@
-# Universal Image-OCR & Input Detector
+# Universal Captcha solver
 
 A Chrome extension (Manifest V3, Chrome 116+) that scans the current page for images and input fields, reads the text in any image using **Gemini** or **Qwen** through a browser tab where you are already logged in, and can type the answer into an input of your choice. No API keys, no backend server and no local OCR engine are needed.
 
@@ -17,7 +17,7 @@ https://github.com/user-attachments/assets/60924d01-94a9-4dc8-8249-76c0ed165234
 - **Read twice & compare.** Optionally each image is read twice in separate chats; if the reads differ a third read breaks the tie, and the result is marked ✓, ⚠ (2 of 3) or ✗ (all differ, every read is listed).
 - **Flow: image → OCR → input.** Pick an image thumbnail, an engine and an input, then press **▶ Run flow**. The image is re-captured from the page, read, and the answer is typed into the input (firing `input` / `change` events). The choice is remembered per page (host + path).
 - **Automatic flow.** Tick *Run automatically when this page loads* and the flow runs on every load of that page if the chosen input is empty. If the input is later cleared it is refilled again (at most once every 5 s and 5 times per page load).
-- **CAPTCHA guard.** Images and inputs that look like a CAPTCHA (`captcha`, `recaptcha`, `hcaptcha`, `turnstile`, "verification code", CAPTCHA widgets on the page, …) are marked and are never read or filled. This is a heuristic.
+<!-- - **CAPTCHA guard.** Images and inputs that look like a CAPTCHA (`captcha`, `recaptcha`, `hcaptcha`, `turnstile`, "verification code", CAPTCHA widgets on the page, …) are marked and are never read or filled. This is a heuristic. -->
 - **Side panel UI** with live-updating results and a rendered changelog.
 
 ## Installation
@@ -46,7 +46,7 @@ Status messages (looking for the chat tab, attaching, waiting for the reply, err
 |------|------|
 | `manifest.json` | MV3 manifest: permissions (`activeTab`, `scripting`, `storage`, `tabs`, `sidePanel`), content scripts, side panel. |
 | `background.js` | Service worker. Merges per-frame scans, downloads cross-origin images, drives the OCR queue per provider (`CHAT_PROVIDERS`), finds/opens the chat tab, manages focus hand-off between chat tabs, runs the manual and automatic Flow and fills inputs via `chrome.scripting.executeScript`. |
-| `content.js` | Runs on every page except the chat sites (all frames). Finds images and inputs (deep query through Shadow DOM), exports images to data URLs, flags CAPTCHAs, re-scans on DOM changes, re-captures a single image on demand and watches the Flow input for clears. |
+| `content.js` | Runs on every page except the chat sites (all frames). Finds images and inputs (deep query through Shadow DOM), exports images to data URLs, re-scans on DOM changes, re-captures a single image on demand and watches the Flow input for clears. |
 | `chat_ocr.js` | Runs on `gemini.google.com` and `chat.qwen.ai` at `document_start`. Enhances the image for OCR (upscale, grayscale, contrast stretch, margin), pastes it into the composer, types the prompt, sends, waits for the reply to settle and returns its text over a long-lived Port. Site selectors live in its `SITES` table. |
 | `popup.html` / `popup.js` | Side panel UI: Flow card, toolbar, image and input results, changelog renderer. |
 | `CHANGELOG.md` | Version history; also rendered in the panel (declared as a web-accessible resource). |
@@ -71,7 +71,6 @@ Status messages (looking for the chat tab, attaching, waiting for the reply, err
 - OCR depends on the live Gemini / Qwen web UIs; if they change their markup, the selectors in `chat_ocr.js` may need updating.
 - You must be logged in to the chat site; the extension does not handle authentication.
 - Images are sent to Google / Alibaba services; do not use it on sensitive content.
-- The CAPTCHA detection is heuristic and the extension intentionally refuses to read or fill anything it believes is a CAPTCHA.
 
 ## Contributing
 
