@@ -218,12 +218,26 @@ async function scanPage(force = false) {
       className: inp.className || null,
     }));
 
-    if (!force && images.length === 0 && inputs.length === 0) {
+    // -----------------------------------------------------------------
+    // 2b. Detect all <button> elements (including Shadow DOM)
+    // -----------------------------------------------------------------
+    const buttonElements = querySelectorAllDeep('button');
+    const buttons = buttonElements.map((btn) => ({
+      selector: cssPathFor(btn),
+      captcha: captchaPage || looksLikeCaptcha(btn),
+      id: btn.id || null,
+      name: btn.name || null,
+      text: btn.textContent?.trim() || btn.value || btn.getAttribute('aria-label') || '',
+      type: btn.type || 'button',
+      className: btn.className || null,
+    }));
+
+    if (!force && images.length === 0 && inputs.length === 0 && buttons.length === 0) {
       return;
     }
 
     // -----------------------------------------------------------------
-    // 3. Store detected images & inputs for the popup (no auto-OCR)
+    // 3. Store detected images, inputs & buttons for the popup (no auto-OCR)
     // -----------------------------------------------------------------
     const detectedImages = images.map((img) => ({
       src: img.src,
@@ -240,6 +254,7 @@ async function scanPage(force = false) {
       url: window.location.href,
       ocrResults: detectedImages,
       inputs,
+      buttons,
     });
 
     // -----------------------------------------------------------------
@@ -252,6 +267,9 @@ async function scanPage(force = false) {
 
     console.log('%c📝 Input fields found: ' + inputs.length, 'font-weight:bold');
     console.table(inputs);
+
+    console.log('%c🔘 Buttons found: ' + buttons.length, 'font-weight:bold');
+    console.table(buttons);
 
     console.groupEnd();
   } catch (err) {

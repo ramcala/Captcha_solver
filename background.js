@@ -582,13 +582,25 @@ async function runChatOcrQueue(providerKey, indices, doubleCheck) {
 // the bytes: the service worker's <all_urls> host permission bypasses CORS.
 async function fetchImageAsDataUrl(src) {
   // 'omit' first: CDNs that send `Access-Control-Allow-Origin: *` reject
-  // credentialed requests. Fall back to cookies for auth-protected images.
+  // credentialed requests. Only fall back to credentials for same-origin requests
+  // to avoid leaking cookies to arbitrary third-party domains.
   let resp;
+  let isSameOrigin = false;
+  try {
+    const srcUrl = new URL(src);
+    const extUrl = new URL(chrome.runtime.getURL('/'));
+    isSameOrigin = srcUrl.origin === extUrl.origin;
+  } catch (_e) {
+    // If URL parsing fails, treat as cross-origin
+    isSameOrigin = false;
+  }
+
   try {
     resp = await fetch(src, { credentials: 'omit' });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   } catch (_e) {
-    resp = await fetch(src, { credentials: 'include' });
+    // Only use credentials for same-origin; never send cookies to third parties
+    resp = await fetch(src, { credentials: isSameOrigin ? 'include' : 'omit' });
   }
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const mime = (resp.headers.get('content-type') || 'image/png').split(';')[0].trim();
@@ -620,7 +632,7 @@ function storeFrameScan(msg, sender) {
       !frames || frames.tabId !== tabId || (frameId === 0 && frames.topUrl !== msg.url);
     if (isNewPage) frames = { tabId, topUrl, frames: {} };
     if (frameId === 0) frames.topUrl = msg.url;
-    frames.frames[frameId] = { url: msg.url, ocrResults: msg.ocrResults || [], inputs: msg.inputs || [] };
+    frames.frames[frameId] = { url: msg.url, ocrResults: msg.ocrResults || [], inputs: msg.inputs || [], buttons: msg.buttons || [] };
 
     // Keep engine results already obtained for the same image.
     const previous = new Map();
@@ -631,6 +643,7 @@ function storeFrameScan(msg, sender) {
 
     const ocrResults = [];
     const inputs = [];
+    const buttons = [];
     const ids = Object.keys(frames.frames).map(Number).sort((a, b) => a - b);
     for (const id of ids) {
       const f = frames.frames[id];
@@ -640,14 +653,15 @@ function storeFrameScan(msg, sender) {
         ocrResults[ocrResults.length - 1].frameId = id;
       }
       inputs.push(...f.inputs.map((inp) => ({ ...inp, frameId: id })));
+      buttons.push(...f.buttons.map((btn) => ({ ...btn, frameId: id })));
     }
 
     await chrome.storage.local.set({
       ocrFrameScans: frames,
-      ocrScanResults: { url: frames.topUrl, timestamp: Date.now(), ocrResults, inputs },
+      ocrScanResults: { url: frames.topUrl, timestamp: Date.now(), ocrResults, inputs, buttons },
     });
     // Not awaited: the OCR can take minutes and must not hold up other frames.
-    maybeRunAutoFlow(tabId, frames.topUrl, ocrResults, inputs).catch((err) =>
+    maybeRunAutoFlow(tabId, frames.topUrl, ocrResults, inputs, buttons).catch((err) =>
       console.error('[Background] auto flow failed:', err)
     );
   }).catch((err) => console.error('[Background] storeFrameScan failed:', err));
@@ -711,7 +725,57 @@ function fillInputInPage(target, value, onlyIfEmpty) {
   return { ok: true };
 }
 
-async function runFlow({ provider: providerKey, imageIndex, inputIndex, imageSelector, inputSelector, doubleCheck }) {
+// Clicks a button in the page (via executeScript). Never clicks on CAPTCHA pages.
+function clickButtonInPage(target) {
+  const CAPTCHA_RE = /captcha|recaptcha|hcaptcha|turnstile|not a robot|verification code|security code|verify you are human/i;
+  const deep = (sel) => {
+    const out = [];
+    const stack = [document];
+    while (stack.length) {
+      const root = stack.pop();
+      out.push(...root.querySelectorAll(sel));
+      for (const el of root.querySelectorAll('*')) if (el.shadowRoot) stack.push(el.shadowRoot);
+    }
+    return out;
+  };
+  const pageHasCaptcha =
+    deep('[data-sitekey], .g-recaptcha, .h-captcha, .cf-turnstile').length > 0 ||
+    deep('iframe').some((f) => /recaptcha|hcaptcha|challenges\.cloudflare\.com|captcha/i.test(f.src || ''));
+  if (pageHasCaptcha) return { ok: false, error: 'This page has a CAPTCHA; the extension does not click buttons here.' };
+  // Find the button by selector, then id, then name.
+  const buttons = deep('button');
+  let el = null;
+  if (target.selector) {
+    try { el = deep(target.selector)[0] || null; } catch (_) { el = null; }
+  }
+  if (!el && target.id) el = buttons.find((b) => b.id === target.id) || null;
+  if (!el && target.name) el = buttons.find((b) => b.getAttribute('name') === target.name) || null;
+  const label = target.selector || (target.id ? '#' + target.id : target.name ? `[name=${target.name}]` : '(no id or name)');
+  if (!el) return { ok: false, error: `Button not found: ${label}. Scan the tab again and pick the button again.` };
+  // Check ancestors for CAPTCHA attributes
+  let node = el;
+  for (let d = 0; node && node.nodeType === 1 && d < 5; d++, node = node.parentElement) {
+    for (const a of ['id', 'name', 'class', 'alt', 'title', 'aria-label', 'src', 'data-sitekey']) {
+      const v = node.getAttribute(a);
+      if (v && CAPTCHA_RE.test(v)) return { ok: false, error: 'That button looks like a CAPTCHA button; skipped.' };
+    }
+  }
+  if (el.disabled) return { ok: false, error: 'That button is disabled.' };
+  // Click like a user: full pointer/mouse sequence
+  const opts = { bubbles: true, cancelable: true, composed: true, view: window, button: 0 };
+  el.dispatchEvent(new PointerEvent('pointerdown', { ...opts, pointerType: 'mouse', isPrimary: true }));
+  el.dispatchEvent(new MouseEvent('mousedown', opts));
+  el.dispatchEvent(new PointerEvent('pointerup', { ...opts, pointerType: 'mouse', isPrimary: true }));
+  el.dispatchEvent(new MouseEvent('mouseup', opts));
+  el.click();
+  // Visual feedback
+  const oldOutline = el.style.outline;
+  el.style.outline = '3px solid #1a73e8';
+  setTimeout(() => { el.style.outline = oldOutline; }, 2000);
+  return { ok: true };
+}
+
+async function runFlow({ provider: providerKey, imageIndex, inputIndex, imageSelector, inputSelector, doubleCheck, buttonIndex, buttonSelector }) {
   const p = CHAT_PROVIDERS[providerKey];
   if (!p) return;
   const stored = await chrome.storage.local.get(['ocrScanResults', 'ocrFrameScans']);
@@ -792,11 +856,49 @@ async function runFlow({ provider: providerKey, imageIndex, inputIndex, imageSel
     reply = { ok: false, error: `The page could not be reached (${err?.message || err}). Reload it and scan again.` };
   }
   const name = input.id ? `#${input.id}` : input.name ? `[name=${input.name}]` : input.selector;
-  await setStatus(
-    reply?.ok
-      ? `✅ Flow done: "${value.length > 60 ? value.slice(0, 60) + '…' : value}" was put into ${name}.`
-      : `❌ Flow: ${reply?.error || 'could not fill the input.'}`
-  );
+  if (!reply?.ok) {
+    await setStatus(`❌ Flow: ${reply?.error || 'could not fill the input.'}`);
+    return;
+  }
+  await setStatus(`✅ Flow: "${value.length > 60 ? value.slice(0, 60) + '…' : value}" was put into ${name}.`);
+
+  // If a button was selected, click it after filling the input
+  if (buttonSelector || (buttonIndex !== undefined && buttonIndex !== null)) {
+    const scanAfter = await chrome.storage.local.get(['ocrScanResults']);
+    const buttons = scanAfter.ocrScanResults?.buttons || [];
+    let btnPos = buttonSelector ? buttons.findIndex((it) => it.selector === buttonSelector) : -1;
+    if (btnPos !== -1) buttonIndex = btnPos;
+    const button = buttons[buttonIndex];
+    if (button && !button.captcha) {
+      await setStatus('▶ Flow 3/3: clicking the button…');
+      const btnTarget = {
+        selector: button.selector || null,
+        id: button.id || null,
+        name: button.name || null,
+      };
+      let btnReply;
+      try {
+        const [res] = await chrome.scripting.executeScript({
+          target: { tabId, frameIds: [button.frameId || 0] },
+          func: clickButtonInPage,
+          args: [btnTarget],
+        });
+        btnReply = res?.result || { ok: false, error: 'no answer from the page' };
+      } catch (err) {
+        btnReply = { ok: false, error: `The page could not be reached (${err?.message || err}).` };
+      }
+      const btnName = button.id ? `#${button.id}` : button.name ? `[name=${button.name}]` : button.selector || button.text?.slice(0, 30) || 'button';
+      await setStatus(
+        btnReply?.ok
+          ? `✅ Flow done: clicked ${btnName}.`
+          : `❌ Flow: ${btnReply?.error || 'could not click the button.'}`
+      );
+    } else if (button?.captcha) {
+      await setStatus('🚫 Flow: that button looks like a CAPTCHA button; not clicked.');
+    } else {
+      await setStatus('⚠️ Flow: button not found or not selected; skipping click.');
+    }
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -835,7 +937,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   if (autoFlowRan.delete(tabId)) saveAutoFlowRan();
 });
 
-async function maybeRunAutoFlow(tabId, pageUrl, ocrResults, inputs) {
+async function maybeRunAutoFlow(tabId, pageUrl, ocrResults, inputs, buttons) {
   const stored = await chrome.storage.local.get(['ocrFlows', 'ocrDoubleCheck']);
   const rule = (stored.ocrFlows || {})[pageKeyOf(pageUrl)];
   if (!rule || !rule.auto || !rule.image || !rule.input || !CHAT_PROVIDERS[rule.engine]) return;
@@ -858,7 +960,7 @@ async function maybeRunAutoFlow(tabId, pageUrl, ocrResults, inputs) {
     await setStatus('⏭ Auto flow: the input already has a value; nothing to do.');
     return;
   }
-  await runAutoFlow(tabId, rule.engine, image, input, Boolean(stored.ocrDoubleCheck));
+  await runAutoFlow(tabId, rule.engine, image, input, buttons, Boolean(stored.ocrDoubleCheck), rule.button, rule.buttonSelector);
 }
 
 // Re-captures the chosen image from the page right now, so the newest image
@@ -897,7 +999,7 @@ async function inputStillEmpty(tabId, input) {
   }
 }
 
-async function runAutoFlow(tabId, providerKey, image, input, doubleCheck) {
+async function runAutoFlow(tabId, providerKey, image, input, buttons, doubleCheck, buttonSelector, buttonIndex) {
   const p = CHAT_PROVIDERS[providerKey];
   if (!(await inputStillEmpty(tabId, input))) {
     await setStatus('⏭ Auto flow: the input already has a value; nothing to do.');
@@ -968,11 +1070,47 @@ async function runAutoFlow(tabId, providerKey, image, input, doubleCheck) {
     reply = { ok: false, error: `The page could not be reached (${err?.message || err}).` };
   }
   const name = input.id ? `#${input.id}` : input.name ? `[name=${input.name}]` : input.selector;
-  await setStatus(
-    reply.ok
-      ? `✅ Auto flow done: "${value.length > 60 ? value.slice(0, 60) + '…' : value}" was put into ${name}.`
-      : `${reply.skipped ? '⏭' : '❌'} Auto flow: ${reply.error}`
-  );
+  if (!reply.ok) {
+    await setStatus(`${reply.skipped ? '⏭' : '❌'} Auto flow: ${reply.error}`);
+    return;
+  }
+  await setStatus(`✅ Auto flow: "${value.length > 60 ? value.slice(0, 60) + '…' : value}" was put into ${name}.`);
+
+  // If a button was selected, click it after filling the input
+  if (buttonSelector || (buttonIndex !== undefined && buttonIndex !== null)) {
+    let btnPos = buttonSelector ? buttons.findIndex((it) => it.selector === buttonSelector) : -1;
+    if (btnPos !== -1) buttonIndex = btnPos;
+    const button = buttons[buttonIndex];
+    if (button && !button.captcha) {
+      await setStatus('▶ Auto flow 3/3: clicking the button…');
+      const btnTarget = {
+        selector: button.selector || null,
+        id: button.id || null,
+        name: button.name || null,
+      };
+      let btnReply;
+      try {
+        const [res] = await chrome.scripting.executeScript({
+          target: { tabId, frameIds: [button.frameId || 0] },
+          func: clickButtonInPage,
+          args: [btnTarget],
+        });
+        btnReply = res?.result || { ok: false, error: 'no answer from the page' };
+      } catch (err) {
+        btnReply = { ok: false, error: `The page could not be reached (${err?.message || err}).` };
+      }
+      const btnName = button.id ? `#${button.id}` : button.name ? `[name=${button.name}]` : button.selector || button.text?.slice(0, 30) || 'button';
+      await setStatus(
+        btnReply?.ok
+          ? `✅ Auto flow done: clicked ${btnName}.`
+          : `❌ Auto flow: ${btnReply?.error || 'could not click the button.'}`
+      );
+    } else if (button?.captcha) {
+      await setStatus('🚫 Auto flow: that button looks like a CAPTCHA button; not clicked.');
+    } else {
+      await setStatus('⚠️ Auto flow: button not found or not selected; skipping click.');
+    }
+  }
 }
 
 // After the page loads, the content script in the input's frame watches the

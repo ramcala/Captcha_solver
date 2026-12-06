@@ -18,6 +18,7 @@ const doubleCheckBox = document.getElementById('doubleCheckBox');
 const flowImage = document.getElementById('flowImage');
 const flowEngine = document.getElementById('flowEngine');
 const flowInput = document.getElementById('flowInput');
+const flowButton = document.getElementById('flowButton');
 const flowRunBtn = document.getElementById('flowRunBtn');
 const flowAuto = document.getElementById('flowAuto');
 
@@ -378,12 +379,13 @@ function renderInputResults(inputs) {
   }
 }
 
-// ---- Flow: image → OCR → input ----
+// ---- Flow: image → OCR → input → click ----
 // Choices are saved per page (host + path) by element selector, so the same
 // image and input are picked again on the next visit.
 let flowPageKey = '';
 let flowSaved = {};
 let currentInputs = [];
+let currentButtons = [];
 
 function pageKeyOf(url) {
   try {
@@ -400,6 +402,15 @@ function inputLabel(inp) {
   if (inp.name) bits.push(`name=${inp.name}`);
   bits.push(inp.type || 'text');
   if (inp.placeholder) bits.push(`"${inp.placeholder}"`);
+  return bits.join('  ');
+}
+
+function buttonLabel(btn) {
+  const bits = [];
+  if (btn.id) bits.push(`#${btn.id}`);
+  if (btn.name) bits.push(`name=${btn.name}`);
+  bits.push(btn.type || 'button');
+  if (btn.text) bits.push(`"${btn.text.slice(0, 30)}"`);
   return bits.join('  ');
 }
 
@@ -472,6 +483,7 @@ function updateFlowControls() {
   if (currentOcrResults.length) {
     flowImageHint.textContent = chosen === '' ? 'Click an image below.' : `Image ${Number(chosen) + 1} selected.`;
   }
+  // Button is optional, so only require image and input
   flowRunBtn.disabled = flowImage.value === '' || flowInput.value === '';
   flowAuto.disabled = flowRunBtn.disabled;
   if (flowAuto.disabled) flowAuto.checked = false;
@@ -480,10 +492,12 @@ function updateFlowControls() {
 function renderFlow(data) {
   flowPageKey = pageKeyOf(data?.url);
   currentInputs = data?.inputs || [];
+  currentButtons = data?.buttons || [];
   chrome.storage.local.get(['ocrFlows'], (stored) => {
     flowSaved = (stored.ocrFlows || {})[flowPageKey] || {};
     fillSelect(flowImage, currentOcrResults, (img) => (img.selector ? `<img> ${img.selector}` : truncateSrc(img.src, 40)), flowSaved.image);
     fillSelect(flowInput, currentInputs, inputLabel, flowSaved.input);
+    fillSelect(flowButton, currentButtons, buttonLabel, flowSaved.button);
     renderImageGrid();
     if (flowSaved.engine && !flowEngine.dataset.touched) flowEngine.value = flowSaved.engine;
     flowAuto.checked = Boolean(flowSaved.auto);
@@ -496,6 +510,7 @@ function saveFlowChoice() {
   const choice = {
     image: flowImage.options[flowImage.selectedIndex]?.dataset.selector || null,
     input: flowInput.options[flowInput.selectedIndex]?.dataset.selector || null,
+    button: flowButton.options[flowButton.selectedIndex]?.dataset.selector || null,
     engine: flowEngine.value,
     auto: flowAuto.checked && !flowAuto.disabled,
   };
@@ -509,6 +524,7 @@ function saveFlowChoice() {
 
 flowImage.addEventListener('change', () => { updateFlowControls(); saveFlowChoice(); });
 flowInput.addEventListener('change', () => { updateFlowControls(); saveFlowChoice(); });
+flowButton.addEventListener('change', () => { updateFlowControls(); saveFlowChoice(); });
 flowAuto.addEventListener('change', async () => {
   if (flowAuto.checked) {
     // The automatic run can't ask for access later, so ask now.
@@ -551,6 +567,8 @@ flowRunBtn.addEventListener('click', async () => {
     inputIndex: Number(flowInput.value),
     imageSelector: flowImage.options[flowImage.selectedIndex]?.dataset.selector || null,
     inputSelector: flowInput.options[flowInput.selectedIndex]?.dataset.selector || null,
+    buttonIndex: flowButton.value !== '' ? Number(flowButton.value) : undefined,
+    buttonSelector: flowButton.options[flowButton.selectedIndex]?.dataset.selector || null,
     doubleCheck: doubleCheckBox.checked,
   });
 });

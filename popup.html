@@ -107,18 +107,20 @@
   </div>
 
   <div class="flow" id="flow">
-    <h2>▶ Flow: image → OCR → input</h2>
+    <h2>▶ Flow: image → OCR → input → click</h2>
     <ol class="steps">
       <li>Detect the chosen image on the page and read its text with OCR.</li>
       <li>Detect the chosen input on the page and put the OCR answer into it.</li>
+      <li>Click the chosen button (optional) to submit the form.</li>
     </ol>
     <div class="row"><label>Image</label><span id="flowImageHint" class="hint">Click an image below.</span><select id="flowImage" hidden></select></div>
     <div id="flowImageGrid" class="thumbs"></div>
     <div class="row"><label for="flowEngine">OCR</label><select id="flowEngine"><option value="gemini">✨ Gemini</option><option value="qwen">🟠 Qwen</option></select></div>
     <div class="row"><label for="flowInput">Input</label><select id="flowInput"></select></div>
+    <div class="row"><label for="flowButton">Button</label><select id="flowButton"></select></div>
     <button id="flowRunBtn" disabled>▶ Run flow</button>
     <label class="auto"><input type="checkbox" id="flowAuto" disabled> Run automatically when this page loads (only if the input is empty)</label>
-    <div class="note">Your choice is remembered for this page. CAPTCHA images and inputs are never used.</div>
+    <div class="note">Your choice is remembered for this page. CAPTCHA images, inputs and buttons are never used.</div>
   </div>
 
   <div class="toolbar">

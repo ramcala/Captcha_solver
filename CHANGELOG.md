@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.6 – 2026-12-06
+- **Security fix:** Fixed credential leakage in cross-origin image fetch. The service worker no longer sends cookies to third-party domains when downloading images; credentials are only used for same-origin requests.
+- **New feature:** Extended auto-flow to detect and click buttons. The Flow card now includes a Button selector (optional). After filling the input, the extension can click a chosen button (e.g., "Submit", "Login", "Search") to complete the form submission. This works for both manual and automatic flows.
+- **Button detection:** Content script now scans for `<button>` elements (including inside Shadow DOM and iframes) and reports them alongside images and inputs.
+- **CAPTCHA guard for buttons:** Buttons that look like CAPTCHA controls (by id, name, class, aria-label, data-sitekey, etc.) are marked and never clicked.
+
 ## 2.4.5 – 2026-12-02
 - Replaced the 15 s highlight clip in `docs/demo.gif` with a full-walkthrough animated GIF (`800×466`, ~54 s at 2× speed, 3.2 MB) covering all 6 steps.
 
