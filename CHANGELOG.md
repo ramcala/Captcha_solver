@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.4.7 – 2026-12-06
+- **Fix:** Side panel now properly clears and reloads results when switching tabs. Added `chrome.tabs.onActivated` and `chrome.tabs.onUpdated` listeners to track the active tab. Scan results are now stored with `tabId` so the panel only shows data for the current tab. Navigating to a new URL in the same tab also clears stale results.
+
 ## 2.4.6 – 2026-12-06
 - **Security fix:** Fixed credential leakage in cross-origin image fetch. The service worker no longer sends cookies to third-party domains when downloading images; credentials are only used for same-origin requests.
 - **New feature:** Extended auto-flow to detect and click buttons. The Flow card now includes a Button selector (optional). After filling the input, the extension can click a chosen button (e.g., "Submit", "Login", "Search") to complete the form submission. This works for both manual and automatic flows.

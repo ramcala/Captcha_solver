@@ -602,13 +602,48 @@ function getReadableIndices() {
 
 renderFlow(null);
 
+// Track the tab ID we're currently showing results for
+let currentTabId = null;
+let currentTabUrl = '';
+
 // ---- Load saved results on popup open ----
-chrome.storage.local.get(['ocrScanResults'], (stored) => {
-  if (stored.ocrScanResults) {
-    displayResults(stored.ocrScanResults);
-    if (!stored.ocrScanResults.engineStatus) {
-      statusEl.textContent = `Detected ${(stored.ocrScanResults.ocrResults || []).length} image(s). Choose an engine to run OCR.`;
+async function loadResultsForActiveTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !tab.id) return;
+  currentTabId = tab.id;
+  currentTabUrl = tab.url || '';
+
+  const stored = await chrome.storage.local.get(['ocrScanResults']);
+  const scan = stored.ocrScanResults;
+
+  // Only show results if they belong to the current tab
+  if (scan && scan.tabId === tab.id && scan.url === tab.url) {
+    displayResults(scan);
+    if (!scan.engineStatus) {
+      statusEl.textContent = `Detected ${(scan.ocrResults || []).length} image(s). Choose an engine to run OCR.`;
     }
+  } else {
+    // Different tab or no results - show empty state
+    displayResults(null);
+    statusEl.textContent = 'Click "Scan Tab" to detect images & inputs on this page.';
+  }
+}
+
+loadResultsForActiveTab();
+
+// ---- Listen for tab activation changes (side panel stays open) ----
+chrome.tabs.onActivated.addListener(async (activeInfo) => {
+  // Tab switched - reload results for the new active tab
+  await loadResultsForActiveTab();
+});
+
+// Also handle tab updates (URL changes within same tab)
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  if (tabId === currentTabId && changeInfo.url && changeInfo.url !== currentTabUrl) {
+    // URL changed in the current tab - clear results since they're stale
+    currentTabUrl = changeInfo.url;
+    displayResults(null);
+    statusEl.textContent = 'Page navigated. Click "Scan Tab" to detect images & inputs.';
   }
 });
 
@@ -616,9 +651,12 @@ chrome.storage.local.get(['ocrScanResults'], (stored) => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.ocrScanResults) {
     const next = changes.ocrScanResults.newValue;
-    displayResults(next);
-    if (!next?.engineStatus) {
-      statusEl.textContent = `Detected ${(next?.ocrResults || []).length} image(s). Choose an engine to run OCR.`;
+    // Only update UI if the new results are for our current tab
+    if (next && next.tabId === currentTabId && next.url === currentTabUrl) {
+      displayResults(next);
+      if (!next?.engineStatus) {
+        statusEl.textContent = `Detected ${(next?.ocrResults || []).length} image(s). Choose an engine to run OCR.`;
+      }
     }
   }
 });

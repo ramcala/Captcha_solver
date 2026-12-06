@@ -658,7 +658,7 @@ function storeFrameScan(msg, sender) {
 
     await chrome.storage.local.set({
       ocrFrameScans: frames,
-      ocrScanResults: { url: frames.topUrl, timestamp: Date.now(), ocrResults, inputs, buttons },
+      ocrScanResults: { tabId: frames.tabId, url: frames.topUrl, timestamp: Date.now(), ocrResults, inputs, buttons },
     });
     // Not awaited: the OCR can take minutes and must not hold up other frames.
     maybeRunAutoFlow(tabId, frames.topUrl, ocrResults, inputs, buttons).catch((err) =>
